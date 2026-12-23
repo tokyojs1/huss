@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Power Studio</title>
+<style>
+*{box-sizing:border-box}
+body{background:#000;color:#f5f7fa;font:17px Arial,sans-serif;margin:0}
+main{width:min(94%,920px);margin:4vh auto}
+header,footer,section{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header{justify-content:space-between}
+h1{font:italic 900 38px Arial;letter-spacing:-2px;color:#fff;margin:0}
+b{font:700 25px monospace;margin:0 6px}
+canvas{display:block;width:100%;max-height:67vh;object-fit:contain;background:#050505;border-radius:16px}
+article{position:relative;margin:20px 0}
+p{position:absolute;inset:40% 5% auto;text-align:center;color:#c5cdd6;line-height:1.7}
+button,select,input{background:#141414;color:white;border:1px solid #333;border-radius:9px;padding:10px;font:inherit;max-width:100%}
+button,select{cursor:pointer}
+button{background:#fff;color:#000;font-weight:bold;padding-inline:22px}
+button:disabled{opacity:.6}
+input{width:85px}
+select{max-width:240px}
+small{color:#b1b9c5;line-height:2.5}
+#effects{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:16px}
+.hit{position:absolute;direction:ltr;line-height:1;font-family:"Arial Black",Arial,sans-serif;font-weight:1000;letter-spacing:.015em;-webkit-text-stroke:.16em #000;paint-order:stroke fill;text-shadow:0 .07em .02em #000;white-space:nowrap}
+canvas{outline:1px solid #242424}
+</style>
+<main>
+<header><section>الحركات <b id="count">0</b> أعلى سرعة <b id="best">0.0</b></section><h1 dir="ltr">Power Studio</h1></header>
+<article><canvas width="960" height="540"></canvas><div id="effects" aria-hidden="true"></div><p role="status">شغّل الكاميرا وخلّي كتفيك ورسغيك ظاهرين بالصورة</p></article>
+<footer>
+<button>تشغيل الكاميرا</button>
+<select aria-label="الكاميرا"><option value="">الكاميرا الافتراضية</option></select>
+<label>حدّ الحركة <input type="number" min=".1" step=".1" value="2.4" dir="ltr"></label>
+</footer>
+<video muted playsinline hidden></video>
+</main>
+<script src="pose/holistic.js"></script>
+<script src="detector.js"></script>
+<script src="app.js"></script>
+</html>
