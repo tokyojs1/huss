@@ -1,23 +1,48 @@
 const get = selector => document.querySelector(selector)
 const canvas = get('canvas'), ctx = canvas.getContext('2d')
-const video = get('video'), camera = get('select'), button = get('button')
+const video = get('video'), camera = get('select'), button = get('footer button')
 const statusText = get('p'), threshold = get('input')
 let detector, pose, running = false, frameId
 
 const effects = get('#effects')
 const colors = ['#ff2525','#ffcc00','#209bff','#fff']
-let audioContext, sample, colorIndex = 0
+let mode = 'huss', audioContext, colorIndex = 0
+const samples = {}, playing = new Set()
+function clearEffects() {
+  effects.replaceChildren()
+  for (const source of playing) source.stop()
+  playing.clear()
+}
+function resetDetector() {
+  detector = new Detector(mode === '67' ? new SixSeven() : null)
+  get('#count').textContent = '0'
+  get('#best').textContent = '0.0'
+}
+for (const tab of document.querySelectorAll('[data-mode]')) {
+  tab.onclick = () => {
+    if (mode === tab.dataset.mode) return
+    get('nav [aria-pressed=true]').setAttribute('aria-pressed','false')
+    tab.setAttribute('aria-pressed','true')
+    mode = tab.dataset.mode
+    get('#hint').hidden = mode !== '67'
+    threshold.closest('label').hidden = mode === '67'
+    clearEffects()
+    resetDetector()
+  }
+}
 async function initSound() {
   audioContext ??= new AudioContext()
   await audioContext.resume()
-  if (!sample) {
-    const response = await fetch('huss.wav')
-    sample = await audioContext.decodeAudioData(await response.arrayBuffer())
-  }
+  await Promise.all(['huss','67'].map(async key => {
+    if (samples[key]) return
+    const response = await fetch(key+'.wav')
+    samples[key] = await audioContext.decodeAudioData(await response.arrayBuffer())
+  }))
 }
 function showHit(result,hand) {
   const left = hand.name === 'LEFT'
   const fingers = left ? result.leftHandLandmarks : result.rightHandLandmarks
+  const is67 = mode === '67'
   const point = fingers?.[9] ?? result.poseLandmarks[left ? 15 : 16]
   const scale = Math.min(canvas.clientWidth/canvas.width,canvas.clientHeight/canvas.height)
   const w = canvas.width*scale, h = canvas.height*scale
@@ -25,10 +50,10 @@ function showHit(result,hand) {
   const y = Math.max(.23,Math.min(.86,point.y-.06))
   const word = document.createElement('span')
   word.className = 'hit'
-  word.textContent = 'HUSS'
+  word.textContent = mode.toUpperCase()
   Object.assign(word.style,{
     color:colors[colorIndex++ % colors.length],
-    fontSize:Math.min(w*.067,h*.13)+'px',
+    fontSize:(is67 ? Math.min(w*.12,h*.20) : Math.min(w*.067,h*.13))+'px',
     left:((canvas.clientWidth-w)/2+x*w)+'px',
     top:((canvas.clientHeight-h)/2+y*h)+'px'
   })
@@ -41,10 +66,13 @@ function showHit(result,hand) {
     frame(0,1.55,0),frame(.14,1,.012),frame(.47,1,.055),frame(1,.96,.14,0)
   ],850)
   animation.onfinish = ()=>word.remove()
+  const sample = samples[mode]
   if (sample) {
     const source = audioContext.createBufferSource()
     source.buffer = sample
     source.connect(audioContext.destination)
+    playing.add(source)
+    source.onended = () => playing.delete(source)
     source.start()
   }
 }
@@ -104,13 +132,9 @@ function draw(result) {
   const w = canvas.width, h = canvas.height, now = performance.now()/1000
   const hands = detector.update(result.poseLandmarks,w,h,now,
     threshold.valueAsNumber > 0 ? threshold.valueAsNumber : 2.4)
-  ctx.save()
-  ctx.translate(w,0)
-  ctx.scale(-1,1)
-  ctx.drawImage(result.image,0,0,w,h)
-  ctx.restore()
+  ctx.clearRect(0,0,w,h)
   for (const hand of hands) drawArm(result,hand,w,h)
-  if (!hands.length) label('أظهر كتفيك ورسغيك',16,35)
+  if (!hands.length || (mode === '67' && hands.length < 2)) label('أظهر كتفيك ورسغيك',16,35)
   for (const hand of hands) if (hand.hit) showHit(result,hand)
   ctx.beginPath()
   ctx.strokeStyle = '#95fac4'
@@ -122,10 +146,12 @@ function draw(result) {
 }
 function stop(message='توقّفت الكاميرا') {
   running = false
-  effects.replaceChildren()
+  clearEffects()
   cancelAnimationFrame(frameId)
   video.srcObject?.getTracks().forEach(t=>t.stop())
+  video.hidden = true
   video.srcObject = null
+  get('#fps').textContent = ''
   ctx.clearRect(0,0,canvas.width,canvas.height)
   statusText.textContent = message
   camera.disabled = false
@@ -156,11 +182,12 @@ button.onclick = async () => {
   const soundReady = initSound().catch(console.warn)
   statusText.textContent = 'جارٍ تشغيل الكاميرا…'
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video:camera.value ? {deviceId:{exact:camera.value}} : true
-    })
+    const constraints = {frameRate:{ideal:60}}
+    if (camera.value) constraints.deviceId = {exact:camera.value}
+    const stream = await navigator.mediaDevices.getUserMedia({video:constraints})
     video.srcObject = stream
-    stream.getVideoTracks()[0].onended = ()=>stop('انقطع اتصال الكاميرا')
+    const track = stream.getVideoTracks()[0]
+    track.onended = ()=>stop('انقطع اتصال الكاميرا')
     await video.play()
     listCameras().catch(console.warn)
     canvas.width = video.videoWidth
@@ -173,8 +200,11 @@ button.onclick = async () => {
       pose.onResults(draw)
     }
     await Promise.all([pose.initialize(),soundReady])
-    detector = new Detector()
+    resetDetector()
     statusText.textContent = ''
+    const fps = track.getSettings().frameRate
+    get('#fps').textContent = fps ? Math.round(fps)+' FPS' : ''
+    video.hidden = false
     running = true
     button.textContent = 'إيقاف الكاميرا'
     processFrame()

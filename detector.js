@@ -1,4 +1,6 @@
 class Detector {
+  constructor(gesture = null) { this.gesture = gesture }
+
   previous = new Map()
   history = []
   count = 0
@@ -31,7 +33,7 @@ class Detector {
         speed = old.speed + (1-Math.exp(-dt/.06))*(raw-old.speed)
       }
       let armed = speed < threshold*.55 || old?.armed
-      const hit = Boolean(armed && speed >= threshold)
+      const hit = Boolean(!this.gesture && armed && speed >= threshold)
       if (hit) {
         armed = false
         this.count++
@@ -39,7 +41,12 @@ class Detector {
       }
       this.previous.set(name,{u,v,now,speed,armed})
       peak = Math.max(peak,speed)
-      hands.push({name,color,speed,hit})
+      hands.push({name,color,speed,hit,height:v})
+    }
+    const raisedHand = this.gesture?.update(hands,now)
+    if (raisedHand) {
+      this.count++
+      raisedHand.hit = true
     }
     this.best = Math.max(this.best,peak)
     this.history.push(peak)
